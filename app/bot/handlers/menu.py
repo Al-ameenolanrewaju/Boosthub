@@ -1,25 +1,47 @@
 from telegram import Update
 from telegram.ext import ContextTypes
-from app.models import User
+from app.models import User, Service, Order
 from app.bot.keyboards.main import main_menu
+from app.services.wallet import wallet_balance_kobo, format_naira
 
 MESSAGES = {
-    'services': '🛍 *Services*\nThe catalogue is being prepared. Only verified promotional campaigns will be listed.',
-    'orders': '🧾 *My orders*\nOrder tracking will be available after the order engine is introduced.',
-    'wallet': '💳 *My wallet*\nWallet funding will be enabled after payment integration and reconciliation tests.',
-    'profile': '👤 Use /profile to view your registered Telegram account.',
-    'referral': '🎁 *Referral programme*\nReferral links will be available in a later release.',
-    'support': '💬 *Support*\nPlease contact the bot administrator during the beta.',
-    'admin': '🛡 *Admin area*\nAdministrative tools will be introduced in later phases.',
+    "profile": "👤 Use /profile to view your registered Telegram account.",
+    "referral": "🎁 Referral programme will be introduced in a later release.",
+    "support": "💬 Please contact the bot administrator during the beta.",
+    "admin": (
+        "🛡 Admin tools\n/admin_services — list services\n"
+        "/admin_service_add — add a service\n/admin_wallet_adjust — adjust a test wallet\n"
+        "/admin_order_status — update an order"
+    ),
 }
 
 async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    key = (query.data or '').partition(':')[2]
+    key = (query.data or "").partition(":")[2]
     user = User.query.filter_by(telegram_id=query.from_user.id).first()
     is_admin = bool(user and user.is_admin)
-    if key == 'admin' and not is_admin:
-        await query.edit_message_text('You are not authorized to access this area.')
+    if key == "admin" and not is_admin:
+        await query.edit_message_text("You are not authorized to access this area.")
         return
-    await query.edit_message_text(MESSAGES.get(key, 'Please choose an option.'), parse_mode='Markdown', reply_markup=main_menu(is_admin))
+    if key == "services":
+        rows = Service.query.filter_by(is_active=True).order_by(Service.code).limit(30).all()
+        body = "No services are published yet. Please check back later." if not rows else "\n".join(
+            [f"{s.code} — {s.name} · {format_naira(s.price_per_unit_kobo)} per {s.unit_label}" for s in rows]
+        ) + "\n\nPlace an order with /order CODE QUANTITY https://destination-url"
+    elif key == "orders":
+        if not user:
+            body = "Send /start first to register."
+        else:
+            rows = Order.query.filter_by(user_id=user.id).order_by(Order.created_at.desc()).limit(8).all()
+            body = "No orders yet." if not rows else "\n".join(
+                [f"{o.reference} · {o.service.name} · {o.status}" for o in rows]
+            )
+    elif key == "wallet":
+        body = "Send /start first to register." if not user else (
+            f"Wallet balance: {format_naira(wallet_balance_kobo(user.id))}\n"
+            "Wallet funding is not enabled yet; no payment is collected in this beta."
+        )
+    else:
+        body = MESSAGES.get(key, "Please choose an option.")
+    await query.edit_message_text(body, reply_markup=main_menu(is_admin))
