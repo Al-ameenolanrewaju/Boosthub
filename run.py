@@ -7,6 +7,9 @@ from app.extensions import db
 from app.bot import build_bot
 
 logging.basicConfig(level=os.getenv('LOG_LEVEL', 'INFO'), format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+# HTTPX logs request URLs; Telegram bot URLs contain the bot token. Never log them.
+logging.getLogger('httpx').setLevel(logging.WARNING)
+logging.getLogger('httpcore').setLevel(logging.WARNING)
 logger = logging.getLogger('boosthub')
 
 def run_health_server(flask_app):
