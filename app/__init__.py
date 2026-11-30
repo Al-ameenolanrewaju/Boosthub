@@ -1,4 +1,6 @@
 from flask import Flask, jsonify
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from dotenv import load_dotenv
 from .config import Config
 from .extensions import db
@@ -15,5 +17,20 @@ def create_app(test_config=None):
 
     @app.get('/health')
     def health():
-        return jsonify({'status': 'ok', 'service': 'boosthub'}), 200
+        try:
+            db.session.execute(text('SELECT 1'))
+            return jsonify({
+                'status': 'ok',
+                'service': 'boosthub',
+                'database': 'connected',
+            }), 200
+        except SQLAlchemyError:
+            db.session.rollback()
+            app.logger.exception('Database readiness check failed.')
+            return jsonify({
+                'status': 'error',
+                'service': 'boosthub',
+                'database': 'unavailable',
+            }), 503
+
     return app

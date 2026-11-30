@@ -1,4 +1,5 @@
 from telegram import Update
+from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 from app.models import User, Service, Order
 from app.bot.keyboards.main import main_menu
@@ -44,4 +45,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
     else:
         body = MESSAGES.get(key, "Please choose an option.")
-    await query.edit_message_text(body, reply_markup=main_menu(is_admin))
+    try:
+        await query.edit_message_text(body, reply_markup=main_menu(is_admin))
+    except BadRequest as exc:
+        # Telegram returns this when the requested text and keyboard are unchanged.
+        if "Message is not modified" not in str(exc):
+            raise
