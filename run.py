@@ -1,6 +1,7 @@
 import logging
 import os
 from threading import Thread
+from time import sleep
 
 from werkzeug.serving import make_server
 
@@ -37,6 +38,11 @@ def main():
         db.create_all()
         Thread(target=run_health_server, args=(flask_app,), daemon=True).start()
         logger.info("BoostHub health endpoint started.")
+
+        startup_grace = min(max(float(os.getenv("POLLING_STARTUP_GRACE_SECONDS", "15")), 0), 60)
+        if startup_grace:
+            logger.info("Waiting %.1f seconds for the previous Render process to stop.", startup_grace)
+            sleep(startup_grace)
 
         lock_connection = acquire_polling_lock(
             db.engine,
