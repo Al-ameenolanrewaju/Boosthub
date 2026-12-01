@@ -30,12 +30,19 @@ def apply_creator(telegram_id, display_name, platforms, niche, country, audience
     if profile is None:
         profile = CreatorProfile(user_id=user.id)
         db.session.add(profile)
+    changed = profile.id is not None and (
+        profile.display_name != values[0][:120]
+        or profile.platforms != values[1][:300]
+        or profile.niche != values[2][:160]
+        or profile.country != values[3][:80]
+        or profile.audience_size != audience
+    )
     profile.display_name = values[0][:120]
     profile.platforms = values[1][:300]
     profile.niche = values[2][:160]
     profile.country = values[3][:80]
     profile.audience_size = audience
-    if profile.status != "verified":
+    if profile.status != "verified" or changed:
         profile.status = "pending"
     db.session.commit()
     return profile
@@ -106,6 +113,8 @@ def creator_respond(task_id, telegram_id, accept):
     task = CampaignTask.query.filter_by(id=int(task_id)).with_for_update().first()
     if task is None or task.creator is None or task.creator.user.telegram_id != int(telegram_id):
         raise ValueError("That task is not assigned to your account.")
+    if task.creator.status != "verified" or not task.creator.user.is_active:
+        raise ValueError("Your creator profile must remain verified and your account active.")
     if task.status != "invited":
         raise ValueError("This invitation is no longer awaiting a response.")
     if accept:
@@ -126,6 +135,8 @@ def submit_campaign_proof(task_id, telegram_id, proof_url, notes=""):
     task = CampaignTask.query.filter_by(id=int(task_id)).with_for_update().first()
     if task is None or task.creator is None or task.creator.user.telegram_id != int(telegram_id):
         raise ValueError("That task is not assigned to your account.")
+    if task.creator.status != "verified" or not task.creator.user.is_active:
+        raise ValueError("Your creator profile must remain verified and your account active.")
     if task.status != "accepted":
         raise ValueError("Only accepted tasks can receive proof submissions.")
     parsed = urlparse(proof_url.strip())

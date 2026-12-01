@@ -1,7 +1,8 @@
 from telegram import Update
 from telegram.ext import ContextTypes
+from telegram.error import TelegramError
 
-from app.models import User, CreatorProfile, CampaignTask, CampaignTaskEvent
+from app.models import User, CreatorProfile, CampaignTask, CampaignSubmission
 from app.services.auth import is_admin_id
 from app.services.creators import (
     apply_creator, verify_creator, create_campaign_task, assign_campaign_task,
@@ -51,10 +52,9 @@ async def creator_tasks_command(update: Update, context: ContextTypes.DEFAULT_TY
     if profile is None or profile.status != "verified" or not profile.user.is_active:
         await update.effective_message.reply_text("A verified, active creator profile is required.")
         return
-    tasks = CampaignTask.query.filter(
-        (CampaignTask.creator_id == profile.id) |
-        ((CampaignTask.creator_id.is_(None)) & (CampaignTask.status == "open"))
-    ).order_by(CampaignTask.created_at.desc()).limit(20).all()
+    tasks = CampaignTask.query.filter_by(creator_id=profile.id).order_by(
+        CampaignTask.created_at.desc()
+    ).limit(20).all()
     if not tasks:
         await update.effective_message.reply_text("No campaign tasks are currently available.")
         return
@@ -162,7 +162,22 @@ async def admin_campaign_assign_command(update: Update, context: ContextTypes.DE
     except ValueError as exc:
         await update.effective_message.reply_text(str(exc))
         return
-    await update.effective_message.reply_text(f"Task #{task.id} invited creator {task.creator.display_name}.")
+    try:
+        await context.bot.send_message(
+            chat_id=task.creator.user.telegram_id,
+            text=(
+                f"New BoostHub campaign invitation\\nTask #{task.id}: {task.title}\\n"
+                f"Campaign URL: {task.order.target_url}\\n"
+                f"Instructions: {task.instructions[:2500]}\\n\\n"
+                f"Accept with /creator_accept {task.id} or decline with /creator_decline {task.id}."
+            ),
+        )
+        notice = "Creator notified."
+    except TelegramError:
+        notice = "The creator could not be notified in Telegram; ask them to open the bot."
+    await update.effective_message.reply_text(
+        f"Task #{task.id} invited creator {task.creator.display_name}. {notice}"
+    )
 
 
 async def admin_campaign_tasks_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
