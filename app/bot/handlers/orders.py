@@ -3,6 +3,7 @@ from telegram.ext import ContextTypes
 
 from app.models import User, Service, Order
 from app.services.orders import create_customer_order
+from app.services.dispatch import dispatch_order
 from app.services.wallet import wallet_balance_kobo, format_naira
 
 
@@ -20,13 +21,15 @@ async def services_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if category_name != current_category:
             current_category = category_name
             lines.append(f"\n{current_category}")
+        delivery = "Automatic provider fulfilment" if item.delivery_mode == "provider" else "Not yet automated"
         lines.append(
             f"{item.code} — {item.name}\n"
             f"{format_naira(item.price_per_unit_kobo)} per {item.unit_label} "
-            f"· quantity {item.min_quantity}–{item.max_quantity}"
+            f"· quantity {item.min_quantity}–{item.max_quantity}\n"
+            f"Fulfilment: {delivery}"
         )
     lines.append("\nView details: /service CODE")
-    lines.append("Place an order: /order CODE QUANTITY https://destination-url")
+    lines.append("Place an order: /order CODE QUANTITY URL")
     await update.effective_message.reply_text("\n".join(lines)[:4000])
 
 
@@ -40,12 +43,36 @@ async def order_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         quantity = int(raw_quantity)
         order = create_customer_order(update.effective_user.id, code, quantity, target_url)
+        if order.service.delivery_mode == "provider":
+            result = await dispatch_order(order.reference)
+            if result["state"] == "submitted":
+                message = (
+                    "✅ Order received and automatically submitted!\n"
+                    f"Reference: {order.reference}\nProvider reference: {result['provider_order_id']}\n"
+                    "Status: Processing."
+                )
+            elif result["state"] in {"retry", "already_submitting"}:
+                message = (
+                    "✅ Order received. Automatic provider submission is being retried safely.\n"
+                    f"Reference: {order.reference}\nStatus: Awaiting provider acknowledgement."
+                )
+            elif result["state"] == "unavailable":
+                message = (
+                    "✅ Order received, but automatic fulfilment is not currently available. "
+                    "No provider was contacted.\n"
+                    f"Reference: {order.reference}"
+                )
+            else:
+                message = f"Order received. Reference: {order.reference}\nStatus: {result['state']}."
+        else:
+            message = (
+                "✅ Order received. This service is not connected to automatic fulfilment yet.\n"
+                f"Reference: {order.reference}\nStatus: Awaiting service configuration."
+            )
         await update.effective_message.reply_text(
-            f"✅ Order received!\nReference: {order.reference}\n"
-            f"Service: {order.service.name}\nQuantity: {order.quantity}\n"
-            f"Amount: {format_naira(order.total_kobo)}\n"
-            "Status: Awaiting review.\n\n"
-            f"Track progress anytime with /track {order.reference}"
+            f"{message}\nService: {order.service.name}\nQuantity: {order.quantity}\n"
+            f"Amount: {format_naira(order.total_kobo)}\n\n"
+            f"Track progress with /track {order.reference}"
         )
     except (ValueError, TypeError) as exc:
         await update.effective_message.reply_text(f"Could not create order: {exc}")

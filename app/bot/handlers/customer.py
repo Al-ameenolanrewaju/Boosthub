@@ -6,8 +6,9 @@ from app.services.wallet import wallet_balance_kobo, format_naira
 
 
 STATUS_LABELS = {
-    "pending": "Awaiting review",
-    "processing": "Being prepared",
+    "pending": "Awaiting automatic dispatch",
+    "submitting": "Submitting to fulfilment provider",
+    "processing": "Provider accepted; processing",
     "in_progress": "Campaign in progress",
     "completed": "Completed",
     "cancelled": "Cancelled",
@@ -30,6 +31,7 @@ async def service_details_command(update: Update, context: ContextTypes.DEFAULT_
     if service is None:
         await update.effective_message.reply_text("That service is not available.")
         return
+    delivery = "Automatic provider fulfilment" if service.delivery_mode == "provider" else "Not yet automated"
     await update.effective_message.reply_text(
         f"{service.name}\n"
         f"Code: {service.code}\n"
@@ -37,7 +39,7 @@ async def service_details_command(update: Update, context: ContextTypes.DEFAULT_
         f"Description: {service.description or 'Details available on request.'}\n"
         f"Price: {format_naira(service.price_per_unit_kobo)} per {service.unit_label}\n"
         f"Quantity: {service.min_quantity}–{service.max_quantity}\n"
-        f"Delivery: Manual campaign review\n\n"
+        f"Fulfilment: {delivery}\n\n"
         f"Order format: /order {service.code} QUANTITY https://destination-url"
     )
 
@@ -63,6 +65,7 @@ async def track_order_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         f"Quantity: {order.quantity} {order.service.unit_label}",
         f"Amount: {format_naira(order.total_kobo)}",
         f"Status: {STATUS_LABELS.get(order.status, order.status.replace('_', ' ').title())}",
+        f"Provider reference: {order.provider_order_id or 'Not assigned yet'}",
         f"Last update: {order.status_note or 'No update provided yet.'}",
         "",
         "Order timeline:",

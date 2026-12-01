@@ -52,7 +52,8 @@ def main():
         )
         try:
             bot = build_bot(token)
-            logger.info("Starting BoostHub Telegram polling.")
+            bot.bot_data["flask_app"] = flask_app
+            logger.info("Starting BoostHub Telegram polling and automatic provider monitor.")
             bot.run_polling(allowed_updates=["message", "callback_query"])
         finally:
             release_polling_lock(lock_connection, POLLING_LOCK_ID)

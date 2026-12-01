@@ -39,11 +39,16 @@ def create_customer_order(telegram_id, service_code, quantity, target_url):
             raise ValueError(
                 "Insufficient wallet balance. Please contact support; online funding is not enabled yet."
             )
+        status_note = (
+            "Queued for automatic provider fulfilment."
+            if service.delivery_mode == "provider"
+            else "Order received; awaiting service configuration."
+        )
         order = Order(
             reference=new_order_reference(), user_id=user.id, service_id=service.id,
             target_url=target_url.strip(), quantity=quantity,
             unit_price_kobo=service.price_per_unit_kobo, total_kobo=total,
-            status="pending", status_note="Order received; awaiting campaign review.",
+            status="pending", status_note=status_note,
         )
         db.session.add(order)
         db.session.flush()

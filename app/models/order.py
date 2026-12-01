@@ -2,8 +2,10 @@ import secrets
 from datetime import datetime, timezone
 from app.extensions import db
 
+
 def new_order_reference():
     return "BH" + secrets.token_hex(5).upper()
+
 
 class Order(db.Model):
     __tablename__ = "orders"
