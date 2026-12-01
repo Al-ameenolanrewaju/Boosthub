@@ -26,8 +26,8 @@ def validate_provider_endpoint(endpoint_url):
 
     if parsed.scheme != "https" or not host:
         raise ProviderConfigurationError("Provider endpoint must be an HTTPS URL.")
-    if parsed.username or parsed.password:
-        raise ProviderConfigurationError("Credentials must not be embedded in provider URLs.")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ProviderConfigurationError("Credentials, query strings and fragments must not be embedded in provider URLs.")
     if port not in (None, 443):
         raise ProviderConfigurationError("Provider endpoint must use the standard HTTPS port.")
     if host in {"localhost"} or host.endswith((".localhost", ".local", ".internal", ".test")):
