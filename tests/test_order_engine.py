@@ -3,7 +3,7 @@ import unittest
 
 from app import create_app
 from app.extensions import db
-from app.models import User, Category, Service, AdminAuditLog
+from app.models import User, Category, Service, AdminAuditLog, Order
 from app.services.wallet import add_ledger_entry, wallet_balance_kobo
 from app.services.orders import create_customer_order, update_order_status
 
@@ -67,7 +67,7 @@ class OrderEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inactive"):
             create_customer_order(778899, "TEST01", 1, "https://example.com/campaign")
         self.assertEqual(wallet_balance_kobo(self.user.id), 10000)
-        self.assertEqual(self.user.orders.count() if hasattr(self.user, "orders") else 0, 0)
+        self.assertEqual(Order.query.filter_by(user_id=self.user.id).count(), 0)
 
     def test_rejects_non_http_target(self):
         add_ledger_entry(self.user.id, 10000, "test_credit", "test:credit:2", "Test funding")
