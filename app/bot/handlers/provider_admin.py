@@ -188,33 +188,10 @@ async def admin_submit_provider_command(update: Update, context: ContextTypes.DE
             "This service has no enabled provider. No external request was sent."
         )
         return
+
     try:
         provider_order_id = await submit_provider_order(provider, order)
-        previous = order.status
-        order.provider_order_id = provider_order_id
-        order.status = "processing"
-        order.status_note = f"Submitted to {provider.name}; awaiting fulfilment."
-        db.session.add(OrderEvent(
-            order_id=order.id,
-            previous_status=previous,
-            new_status="processing",
-            note=order.status_note,
-            actor_telegram_id=update.effective_user.id,
-        ))
-        record_admin_action(
-            update.effective_user.id,
-            "provider_order_submitted",
-            {
-                "order_reference": order.reference,
-                "provider_id": provider.id,
-                "provider_order_id": provider_order_id,
-            },
-        )
-        db.session.commit()
-        await update.effective_message.reply_text(
-            f"Order {order.reference} submitted successfully. Provider reference: {provider_order_id}"
-        )
-    except (ProviderConfigurationError, httpx.HTTPError, ValueError) as exc:
+    except Exception as exc:
         db.session.rollback()
         record_admin_action(
             update.effective_user.id,
@@ -230,18 +207,38 @@ async def admin_submit_provider_command(update: Update, context: ContextTypes.DE
             "Provider submission failed. The order remains pending and no automatic retry was made. "
             "Check provider configuration and logs before trying again."
         )
+        return
+
+    previous = order.status
+    order.provider_order_id = provider_order_id
+    order.status = "processing"
+    order.status_note = f"Submitted to {provider.name}; awaiting fulfilment."
+    db.session.add(OrderEvent(
+        order_id=order.id,
+        previous_status=previous,
+        new_status="processing",
+        note=order.status_note,
+        actor_telegram_id=update.effective_user.id,
+    ))
+    record_admin_action(
+        update.effective_user.id,
+        "provider_order_submitted",
+        {
+            "order_reference": order.reference,
+            "provider_id": provider.id,
+            "provider_order_id": provider_order_id,
+        },
+    )
+    try:
+        db.session.commit()
     except Exception:
         db.session.rollback()
-        record_admin_action(
-            update.effective_user.id,
-            "provider_order_submission_failed",
-            {
-                "order_reference": order.reference,
-                "provider_id": provider.id,
-                "error_type": "UnexpectedError",
-            },
-        )
-        db.session.commit()
         await update.effective_message.reply_text(
-            "Provider submission failed unexpectedly. The order remains pending; check logs before retrying."
+            "The provider may have accepted this order, but BoostHub could not save its reference. "
+            "Do not submit it again. Check the provider using order reference "
+            f"{order.reference} before taking further action."
         )
+        return
+    await update.effective_message.reply_text(
+        f"Order {order.reference} submitted successfully. Provider reference: {provider_order_id}"
+    )
