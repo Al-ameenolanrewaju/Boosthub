@@ -19,6 +19,13 @@ from .handlers.admin_ops import (
     admin_user_status_command, admin_service_toggle_command,
     admin_stats_command, admin_audit_command,
 )
+from .handlers.creators import (
+    creator_apply_command, creator_profile_command, creator_tasks_command,
+    creator_accept_command, creator_decline_command, creator_submit_command,
+    admin_creators_command, admin_creator_verify_command,
+    admin_campaign_create_command, admin_campaign_assign_command,
+    admin_campaign_tasks_command, admin_campaign_review_command,
+)
 
 
 def build_bot(token):
@@ -35,6 +42,12 @@ def build_bot(token):
     application.add_handler(CommandHandler("service", service_details_command))
     application.add_handler(CommandHandler("track", track_order_command))
     application.add_handler(CommandHandler("wallet_history", wallet_history_command))
+    application.add_handler(CommandHandler("creator_apply", creator_apply_command))
+    application.add_handler(CommandHandler("creator", creator_profile_command))
+    application.add_handler(CommandHandler("creator_tasks", creator_tasks_command))
+    application.add_handler(CommandHandler("creator_accept", creator_accept_command))
+    application.add_handler(CommandHandler("creator_decline", creator_decline_command))
+    application.add_handler(CommandHandler("creator_submit", creator_submit_command))
     application.add_handler(CommandHandler("admin_services", admin_services_command))
     application.add_handler(CommandHandler("admin_service_add", admin_add_service_command))
     application.add_handler(CommandHandler("admin_wallet_adjust", admin_wallet_adjust_command))
@@ -51,5 +64,11 @@ def build_bot(token):
     application.add_handler(CommandHandler("admin_provider_toggle", admin_provider_toggle_command))
     application.add_handler(CommandHandler("admin_service_provider", admin_service_provider_command))
     application.add_handler(CommandHandler("admin_submit_provider", admin_submit_provider_command))
+    application.add_handler(CommandHandler("admin_creators", admin_creators_command))
+    application.add_handler(CommandHandler("admin_creator_verify", admin_creator_verify_command))
+    application.add_handler(CommandHandler("admin_campaign_create", admin_campaign_create_command))
+    application.add_handler(CommandHandler("admin_campaign_assign", admin_campaign_assign_command))
+    application.add_handler(CommandHandler("admin_campaign_tasks", admin_campaign_tasks_command))
+    application.add_handler(CommandHandler("admin_campaign_review", admin_campaign_review_command))
     application.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
     return application
