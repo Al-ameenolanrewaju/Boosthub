@@ -1,9 +1,10 @@
+import json
 from sqlalchemy import func
 from telegram import Update
 from telegram.ext import ContextTypes
 
 from app.extensions import db
-from app.models import User, Service, Order, OrderEvent, WalletTransaction
+from app.models import AdminAuditLog, User, Service, Order, OrderEvent, WalletTransaction
 from app.services.auth import is_admin_id
 from app.services.audit import record_admin_action
 from app.services.wallet import wallet_balance_kobo, format_naira
@@ -30,8 +31,7 @@ async def admin_orders_command(update: Update, context: ContextTypes.DEFAULT_TYP
     if not rows:
         await update.effective_message.reply_text("No matching orders.")
         return
-    heading = f"Latest orders ({status or 'all statuses'}):"
-    lines = [heading]
+    lines = [f"Latest orders ({status or 'all statuses'}):"]
     for order in rows:
         lines.append(
             f"\n{order.reference} · {order.status}\n"
@@ -70,7 +70,9 @@ async def admin_order_details_command(update: Update, context: ContextTypes.DEFA
         f"{event.previous_status or 'new'} → {event.new_status}: {event.note or '—'}"
         for event in events
     )
-    await update.effective_message.reply_text("\n".join(lines))
+    message = "\n".join(lines)
+    # Telegram text messages are limited to 4096 characters.
+    await update.effective_message.reply_text(message[:4000])
 
 
 async def admin_user_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -91,18 +93,17 @@ async def admin_user_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
     order_count = Order.query.filter_by(user_id=user.id).count()
     balance = wallet_balance_kobo(user.id)
+    username = f"@{user.username}" if user.username else "Not set"
     await update.effective_message.reply_text(
         f"Customer: {user.first_name} {user.last_name or ''}".strip()
         + f"\nTelegram ID: {user.telegram_id}"
-        + f"\nUsername: @{user.username}" if user.username else f"\nTelegram ID: {user.telegram_id}"
-    )
-    await update.effective_message.reply_text(
-        f"Account: {'active' if user.is_active else 'suspended'}"
-        f"\nAdmin: {'yes' if user.is_admin else 'no'}"
-        f"\nOrders: {order_count}"
-        f"\nWallet: {format_naira(balance)}"
-        f"\nJoined: {user.created_at}"
-        f"\nLast seen: {user.last_seen_at}"
+        + f"\nUsername: {username}"
+        + f"\nAccount: {'active' if user.is_active else 'suspended'}"
+        + f"\nAdmin: {'yes' if user.is_admin else 'no'}"
+        + f"\nOrders: {order_count}"
+        + f"\nWallet: {format_naira(balance)}"
+        + f"\nJoined: {user.created_at}"
+        + f"\nLast seen: {user.last_seen_at}"
     )
 
 
@@ -184,3 +185,26 @@ async def admin_stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         f"\nActive services: {active_services}"
         f"\nNet wallet ledger: {format_naira(int(ledger_net))}"
     )
+
+
+async def admin_audit_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _authorized(update):
+        await update.effective_message.reply_text("Not authorized.")
+        return
+    try:
+        limit = int(context.args[0]) if context.args else 10
+    except ValueError:
+        await update.effective_message.reply_text("Usage: /admin_audit [1-20]")
+        return
+    limit = max(1, min(limit, 20))
+    rows = AdminAuditLog.query.order_by(AdminAuditLog.created_at.desc()).limit(limit).all()
+    if not rows:
+        await update.effective_message.reply_text("No administrator actions have been recorded yet.")
+        return
+    lines = ["Recent administrator activity:"]
+    for row in rows:
+        lines.append(
+            f"\n{row.created_at} · Admin {row.admin_telegram_id}"
+            f"\n{row.action}: {(row.details or '')[:300]}"
+        )
+    await update.effective_message.reply_text("\n".join(lines)[:4000])
