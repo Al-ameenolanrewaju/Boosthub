@@ -41,11 +41,10 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/admin_user_status TELEGRAM_ID active|suspend — manage access\n"
         "/admin_wallet_adjust TELEGRAM_ID KOBO REASON — adjust a test wallet\n"
         "/admin_audit [1-20] — recent administrator actions\n\n"
-        "*Provider fulfilment*\n"
+        "*Automatic provider fulfilment*\n"
         "/admin_providers — list providers\n"
         "/admin_provider_add NAME HTTPS_URL API_KEY_ENV [TIMEOUT] — add disabled provider\n"
         "/admin_provider_toggle ID on|off — enable or disable provider\n"
-        "/admin_service_provider CODE PROVIDER_ID — assign provider to service\n"
-        "/admin_submit_provider ORDER_REF — manually submit an order",
+        "/admin_service_provider CODE PROVIDER_ID — route service automatically",
         parse_mode="Markdown",
     )

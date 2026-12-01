@@ -21,9 +21,9 @@ async def admin_orders_command(update: Update, context: ContextTypes.DEFAULT_TYP
     status = context.args[0].lower() if context.args else None
     query = Order.query.order_by(Order.created_at.desc())
     if status:
-        if status not in {"pending", "processing", "in_progress", "completed", "cancelled", "failed", "refunded"}:
+        if status not in {"pending", "submitting", "processing", "in_progress", "completed", "cancelled", "failed", "refunded"}:
             await update.effective_message.reply_text(
-                "Unknown status. Use pending, processing, in_progress, completed, cancelled, failed or refunded."
+                "Unknown status. Use pending, submitting, processing, in_progress, completed, cancelled, failed or refunded."
             )
             return
         query = query.filter_by(status=status)
@@ -54,25 +54,20 @@ async def admin_order_details_command(update: Update, context: ContextTypes.DEFA
         return
     events = OrderEvent.query.filter_by(order_id=order.id).order_by(OrderEvent.created_at.asc()).all()
     lines = [
-        f"Order {order.reference}",
-        f"Status: {order.status}",
+        f"Order {order.reference}", f"Status: {order.status}",
         f"Service: {order.service.code} — {order.service.name}",
         f"Quantity: {order.quantity} {order.service.unit_label}",
         f"Total: {format_naira(order.total_kobo)}",
         f"Customer: {order.user.first_name} (Telegram ID {order.user.telegram_id})",
-        f"Destination: {order.target_url}",
-        f"Created: {order.created_at}",
-        f"Note: {order.status_note or '—'}",
-        "",
-        "Status history:",
+        f"Destination: {order.target_url}", f"Created: {order.created_at}",
+        f"Provider reference: {order.provider_order_id or 'Not assigned yet'}",
+        f"Note: {order.status_note or '—'}", "", "Status history:",
     ]
     lines.extend(
         f"{event.previous_status or 'new'} → {event.new_status}: {event.note or '—'}"
         for event in events
     )
-    message = "\n".join(lines)
-    # Telegram text messages are limited to 4096 characters.
-    await update.effective_message.reply_text(message[:4000])
+    await update.effective_message.reply_text("\n".join(lines)[:4000])
 
 
 async def admin_user_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -111,79 +106,65 @@ async def admin_user_status_command(update: Update, context: ContextTypes.DEFAUL
     if not _authorized(update):
         await update.effective_message.reply_text("Not authorized.")
         return
-    if len(context.args) != 2:
+    if len(context.args) != 2 or context.args[1].lower() not in {"active", "suspend"}:
         await update.effective_message.reply_text("Usage: /admin_user_status TELEGRAM_ID active|suspend")
         return
     try:
         telegram_id = int(context.args[0])
-    except ValueError:
-        await update.effective_message.reply_text("Telegram ID must be a number.")
-        return
-    action = context.args[1].lower()
-    if action not in {"active", "suspend"}:
-        await update.effective_message.reply_text("Choose active or suspend.")
-        return
-    user = User.query.filter_by(telegram_id=telegram_id).with_for_update().first()
-    if user is None:
-        await update.effective_message.reply_text("Customer not found.")
-        return
-    if user.telegram_id == update.effective_user.id:
-        await update.effective_message.reply_text("You cannot suspend your own administrator account.")
-        return
-    user.is_active = action == "active"
-    record_admin_action(
-        update.effective_user.id,
-        "customer_status_changed",
-        {"customer_telegram_id": telegram_id, "new_status": action},
-    )
-    db.session.commit()
-    await update.effective_message.reply_text(f"Customer {telegram_id} is now {action}.")
+        user = User.query.filter_by(telegram_id=telegram_id).with_for_update().first()
+        if user is None:
+            raise ValueError("Customer not found.")
+        user.is_active = context.args[1].lower() == "active"
+        record_admin_action(update.effective_user.id, "customer_status_changed", {
+            "customer_telegram_id": telegram_id, "active": user.is_active,
+        })
+        db.session.commit()
+        await update.effective_message.reply_text(
+            f"Customer {telegram_id} is now {'active' if user.is_active else 'suspended'}."
+        )
+    except Exception as exc:
+        db.session.rollback()
+        await update.effective_message.reply_text(f"Customer status was not changed: {exc}")
 
 
 async def admin_service_toggle_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not _authorized(update):
         await update.effective_message.reply_text("Not authorized.")
         return
-    if len(context.args) != 2:
+    if len(context.args) != 2 or context.args[1].lower() not in {"on", "off"}:
         await update.effective_message.reply_text("Usage: /admin_service_toggle CODE on|off")
         return
-    code, action = context.args[0].upper(), context.args[1].lower()
-    if action not in {"on", "off"}:
-        await update.effective_message.reply_text("Choose on or off.")
-        return
-    service = Service.query.filter_by(code=code).with_for_update().first()
+    service = Service.query.filter_by(code=context.args[0].upper()).with_for_update().first()
     if service is None:
         await update.effective_message.reply_text("Service not found.")
         return
-    service.is_active = action == "on"
-    record_admin_action(
-        update.effective_user.id,
-        "service_visibility_changed",
-        {"service_code": code, "is_active": service.is_active},
-    )
+    service.is_active = context.args[1].lower() == "on"
+    record_admin_action(update.effective_user.id, "service_status_changed", {
+        "service_code": service.code, "active": service.is_active,
+    })
     db.session.commit()
-    await update.effective_message.reply_text(f"Service {code} is now {'active' if service.is_active else 'disabled'}.")
+    await update.effective_message.reply_text(
+        f"Service {service.code} is now {'active' if service.is_active else 'disabled'}."
+    )
 
 
 async def admin_stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not _authorized(update):
         await update.effective_message.reply_text("Not authorized.")
         return
-    customers = User.query.filter_by(is_admin=False).count()
-    active_customers = User.query.filter_by(is_admin=False, is_active=True).count()
+    total_users = User.query.count()
+    active_users = User.query.filter_by(is_active=True).count()
     total_orders = Order.query.count()
-    pending_orders = Order.query.filter_by(status="pending").count()
+    pending_orders = Order.query.filter(Order.status.in_(["pending", "submitting"])).count()
     completed_orders = Order.query.filter_by(status="completed").count()
-    active_services = Service.query.filter_by(is_active=True).count()
-    ledger_net = db.session.query(func.coalesce(func.sum(WalletTransaction.amount_kobo), 0)).scalar() or 0
+    total_revenue = db.session.query(func.coalesce(func.sum(Order.total_kobo), 0)).filter(
+        Order.status == "completed"
+    ).scalar()
     await update.effective_message.reply_text(
-        "BoostHub overview"
-        f"\nCustomers: {customers} ({active_customers} active)"
-        f"\nOrders: {total_orders}"
-        f"\nPending orders: {pending_orders}"
-        f"\nCompleted orders: {completed_orders}"
-        f"\nActive services: {active_services}"
-        f"\nNet wallet ledger: {format_naira(int(ledger_net))}"
+        "BoostHub platform overview\n"
+        f"Customers: {total_users} ({active_users} active)\n"
+        f"Orders: {total_orders} ({pending_orders} awaiting dispatch, {completed_orders} completed)\n"
+        f"Completed order value: {format_naira(int(total_revenue or 0))}"
     )
 
 
@@ -199,12 +180,16 @@ async def admin_audit_command(update: Update, context: ContextTypes.DEFAULT_TYPE
     limit = max(1, min(limit, 20))
     rows = AdminAuditLog.query.order_by(AdminAuditLog.created_at.desc()).limit(limit).all()
     if not rows:
-        await update.effective_message.reply_text("No administrator actions have been recorded yet.")
+        await update.effective_message.reply_text("No administrator activity recorded.")
         return
     lines = ["Recent administrator activity:"]
     for row in rows:
+        try:
+            details = json.loads(row.details or "{}")
+        except (TypeError, ValueError):
+            details = {}
         lines.append(
-            f"\n{row.created_at} · Admin {row.admin_telegram_id}"
-            f"\n{row.action}: {(row.details or '')[:300]}"
+            f"\n{row.created_at:%Y-%m-%d %H:%M} · {row.action}"
+            f"\nAdmin Telegram ID: {row.admin_telegram_id}\nDetails: {json.dumps(details, ensure_ascii=False)[:350]}"
         )
     await update.effective_message.reply_text("\n".join(lines)[:4000])

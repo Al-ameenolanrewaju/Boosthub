@@ -1,13 +1,8 @@
-"""Safe, manually-invoked provider adapter.
-
-The provider contract is deliberately narrow. A provider must be explicitly enabled,
-its credential is read from the configured environment variable, and order submission
-is initiated by an administrator rather than automatically on customer checkout.
-"""
+"""Safe external-provider adapter with idempotent submission and status polling."""
 import ipaddress
 import os
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit, quote
 
 import httpx
 
@@ -49,18 +44,27 @@ def validate_credential_env_name(name):
     return name
 
 
-async def submit_provider_order(provider, order):
+def _provider_auth(provider):
     if not provider or not provider.is_enabled:
         raise ProviderConfigurationError("This provider is not enabled.")
     if provider.adapter_type != "generic_json":
-        raise ProviderConfigurationError("Unsupported provider adapter.")
+        raise ProviderConfigurationError("Unsupported provider adapter. Configure a compatible generic_json API.")
     endpoint = validate_provider_endpoint(provider.endpoint_url)
     env_name = validate_credential_env_name(provider.api_key_env)
     api_key = os.getenv(env_name, "").strip()
     if not api_key:
         raise ProviderConfigurationError("The provider credential is not configured in the environment.")
-
     timeout = max(3, min(int(provider.timeout_seconds or 20), 60))
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
+    return endpoint, timeout, headers
+
+
+async def submit_provider_order(provider, order):
+    endpoint, timeout, headers = _provider_auth(provider)
     payload = {
         "action": "create_order",
         "service_code": order.service.code,
@@ -68,12 +72,7 @@ async def submit_provider_order(provider, order):
         "target_url": order.target_url,
         "quantity": order.quantity,
     }
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Accept": "application/json",
-        "Content-Type": "application/json",
-        "Idempotency-Key": order.reference,
-    }
+    headers["Idempotency-Key"] = order.reference
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         response = await client.post(endpoint, json=payload, headers=headers)
         response.raise_for_status()
@@ -88,3 +87,18 @@ async def submit_provider_order(provider, order):
     if not provider_order_id or len(provider_order_id) > 120:
         raise ProviderConfigurationError("Provider returned an invalid order_id.")
     return provider_order_id
+
+
+async def fetch_provider_order_status(provider, provider_order_id):
+    endpoint, timeout, headers = _provider_auth(provider)
+    status_url = endpoint.rstrip("/") + "/" + quote(str(provider_order_id), safe="")
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+        response = await client.get(status_url, headers=headers)
+        response.raise_for_status()
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise ProviderConfigurationError("Provider returned an invalid status response.") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("status"), str):
+        raise ProviderConfigurationError("Provider status response must contain a string status.")
+    return data["status"]

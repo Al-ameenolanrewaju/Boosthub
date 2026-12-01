@@ -1,57 +1,53 @@
 from telegram import Update
 from telegram.ext import ContextTypes
-from app.extensions import db
-from app.models import User
-from app.bot.keyboards.main import main_menu
-from app.services.auth import is_admin_id
 
-WELCOME = ('Welcome to *BoostHub* 🚀\n\n'
-           'Your hub for legitimate social media promotion and campaign management.\n\n'
-           'Choose an option below to get started.\n'
-           '_Only authorized promotional services and genuine campaigns are supported._')
+from app.services.auth import is_admin_id
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    tg_user = update.effective_user
-    if not tg_user or not update.effective_message:
-        return
-    admin_flag = is_admin_id(tg_user.id)
-    user = User.query.filter_by(telegram_id=tg_user.id).first()
+    user = update.effective_user
     if user is None:
-        user = User(telegram_id=tg_user.id)
-        db.session.add(user)
-    user.update_from_telegram(tg_user, admin_flag)
+        return
+    from app.models import User
+    from app.extensions import db
+
+    record = User.query.filter_by(telegram_id=user.id).first()
+    if record is None:
+        record = User(
+            telegram_id=user.id,
+            username=user.username,
+            first_name=user.first_name or "Customer",
+            last_name=user.last_name,
+        )
+        db.session.add(record)
+    else:
+        record.username = user.username
+        record.first_name = user.first_name or record.first_name
+        record.last_name = user.last_name
+    record.last_seen_at = db.func.now()
     db.session.commit()
+
     await update.effective_message.reply_text(
-        WELCOME, parse_mode="Markdown", reply_markup=main_menu(admin_flag)
+        "Welcome to BoostHub.\n\n"
+        "Use /services to browse available services.\n"
+        "Use /service CODE to view details.\n"
+        "Use /order CODE QUANTITY URL to place an order.\n"
+        "Use /orders and /track ORDER_REF to follow campaigns.\n"
+        "Use /wallet to check your wallet.\n"
+        + ("\nAdministrator access is enabled for this account." if is_admin_id(user.id) else "")
     )
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    message = (
+    await update.effective_message.reply_text(
         "BoostHub commands:\n"
-        "/start — register and open the menu\n"
-        "/services — browse the service catalogue\n"
+        "/start — register or open the main menu\n"
+        "/services — browse services\n"
         "/service CODE — view service details\n"
-        "/order CODE QUANTITY URL — submit an order\n"
-        "/orders — order history\n"
-        "/track ORDER_REF — track an order and view its timeline\n"
-        "/wallet — wallet balance\n"
-        "/wallet_history — recent wallet activity\n"
-        "/profile — view your account\n\n"
-        "Creator network:\n"
-        "/creator_apply NAME | PLATFORMS | NICHE | COUNTRY | AUDIENCE_SIZE\n"
-        "/creator — view your creator profile\n"
-        "/creator_tasks — view assigned campaign tasks\n"
-        "/creator_accept TASK_ID or /creator_decline TASK_ID\n"
-        "/creator_submit TASK_ID PROOF_URL | NOTES\n\n"
-        "Administrator creator operations:\n"
-        "/admin_creators — review creator applications\n"
-        "/admin_creator_verify TELEGRAM_ID approve|reject\n"
-        "/admin_campaign_create ORDER_REF | TITLE | INSTRUCTIONS\n"
-        "/admin_campaign_assign TASK_ID CREATOR_TELEGRAM_ID\n"
-        "/admin_campaign_tasks — view campaign fulfilment queue\n"
-        "/admin_campaign_review TASK_ID approve|reject [NOTE]\n"
-        "/help — show this help"
+        "/order CODE QUANTITY URL — place an order\n"
+        "/orders — view recent orders\n"
+        "/track ORDER_REF — track an order\n"
+        "/wallet — view wallet balance\n"
+        "/wallet_history — view wallet activity\n"
+        "/admin — administrator menu"
     )
-    await update.effective_message.reply_text(message)

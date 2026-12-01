@@ -1,18 +1,14 @@
 import os
 
-import httpx
 from telegram import Update
 from telegram.ext import ContextTypes
 
 from app.extensions import db
-from app.models import Provider, Service, Order, OrderEvent
+from app.models import Provider, Service
 from app.services.auth import is_admin_id
 from app.services.audit import record_admin_action
 from app.services.providers import (
-    ProviderConfigurationError,
-    validate_provider_endpoint,
-    validate_credential_env_name,
-    submit_provider_order,
+    validate_provider_endpoint, validate_credential_env_name,
 )
 
 
@@ -47,7 +43,7 @@ async def admin_provider_add_command(update: Update, context: ContextTypes.DEFAU
         return
     if len(context.args) not in {3, 4}:
         await update.effective_message.reply_text(
-            "Usage: /admin_provider_add NAME https://api.example.com/endpoint API_KEY_ENV [TIMEOUT_SECONDS]\n"
+            "Usage: /admin_provider_add NAME HTTPS_URL API_KEY_ENV [TIMEOUT_SECONDS]\n"
             "Provider is created disabled. Add the secret value to Render Environment separately."
         )
         return
@@ -71,14 +67,11 @@ async def admin_provider_add_command(update: Update, context: ContextTypes.DEFAU
         db.session.add(provider)
         db.session.flush()
         record_admin_action(
-            update.effective_user.id,
-            "provider_created",
+            update.effective_user.id, "provider_created",
             {
-                "provider_id": provider.id,
-                "provider_name": provider.name,
+                "provider_id": provider.id, "provider_name": provider.name,
                 "endpoint_url": provider.endpoint_url,
-                "credential_env_name": provider.api_key_env,
-                "enabled": False,
+                "credential_env_name": provider.api_key_env, "enabled": False,
             },
         )
         db.session.commit()
@@ -117,8 +110,7 @@ async def admin_provider_toggle_command(update: Update, context: ContextTypes.DE
                 )
         provider.is_enabled = action == "on"
         record_admin_action(
-            update.effective_user.id,
-            "provider_status_changed",
+            update.effective_user.id, "provider_status_changed",
             {"provider_id": provider.id, "provider_name": provider.name, "enabled": provider.is_enabled},
         )
         db.session.commit()
@@ -151,94 +143,14 @@ async def admin_service_provider_command(update: Update, context: ContextTypes.D
         service.delivery_mode = "provider"
         service.validate()
         record_admin_action(
-            update.effective_user.id,
-            "service_provider_assigned",
-            {"service_code": service.code, "provider_id": provider.id},
+            update.effective_user.id, "service_provider_assigned",
+            {"service_code": service.code, "provider_id": provider.id, "automatic": True},
         )
         db.session.commit()
         await update.effective_message.reply_text(
-            f"Service {service.code} is now configured for provider {provider.name}. "
-            "Orders will still require manual administrator submission."
+            f"Service {service.code} is now configured for automatic fulfilment through "
+            f"{provider.name}. New orders will be submitted and status-checked automatically."
         )
     except Exception as exc:
         db.session.rollback()
         await update.effective_message.reply_text(f"Provider assignment failed: {exc}")
-
-
-async def admin_submit_provider_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not _authorized(update):
-        await update.effective_message.reply_text("Not authorized.")
-        return
-    if len(context.args) != 1:
-        await update.effective_message.reply_text("Usage: /admin_submit_provider ORDER_REF")
-        return
-    order = Order.query.filter_by(reference=context.args[0].upper()).with_for_update().first()
-    if order is None:
-        await update.effective_message.reply_text("Order not found.")
-        return
-    if order.status != "pending" or order.provider_order_id:
-        await update.effective_message.reply_text(
-            "Only pending orders without an existing provider reference can be submitted."
-        )
-        return
-    service = order.service
-    provider = service.provider if service.delivery_mode == "provider" else None
-    if provider is None or not provider.is_enabled:
-        await update.effective_message.reply_text(
-            "This service has no enabled provider. No external request was sent."
-        )
-        return
-
-    try:
-        provider_order_id = await submit_provider_order(provider, order)
-    except Exception as exc:
-        db.session.rollback()
-        record_admin_action(
-            update.effective_user.id,
-            "provider_order_submission_failed",
-            {
-                "order_reference": order.reference,
-                "provider_id": provider.id,
-                "error_type": type(exc).__name__,
-            },
-        )
-        db.session.commit()
-        await update.effective_message.reply_text(
-            "Provider submission failed. The order remains pending and no automatic retry was made. "
-            "Check provider configuration and logs before trying again."
-        )
-        return
-
-    previous = order.status
-    order.provider_order_id = provider_order_id
-    order.status = "processing"
-    order.status_note = f"Submitted to {provider.name}; awaiting fulfilment."
-    db.session.add(OrderEvent(
-        order_id=order.id,
-        previous_status=previous,
-        new_status="processing",
-        note=order.status_note,
-        actor_telegram_id=update.effective_user.id,
-    ))
-    record_admin_action(
-        update.effective_user.id,
-        "provider_order_submitted",
-        {
-            "order_reference": order.reference,
-            "provider_id": provider.id,
-            "provider_order_id": provider_order_id,
-        },
-    )
-    try:
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-        await update.effective_message.reply_text(
-            "The provider may have accepted this order, but BoostHub could not save its reference. "
-            "Do not submit it again. Check the provider using order reference "
-            f"{order.reference} before taking further action."
-        )
-        return
-    await update.effective_message.reply_text(
-        f"Order {order.reference} submitted successfully. Provider reference: {provider_order_id}"
-    )
