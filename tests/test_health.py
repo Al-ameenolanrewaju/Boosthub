@@ -22,6 +22,11 @@ class HealthEndpointTests(unittest.TestCase):
             db.session.remove()
             db.drop_all()
 
+    def test_root_confirms_database_connection_for_default_render_probe(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["database"], "connected")
+
     def test_health_confirms_database_connection(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)

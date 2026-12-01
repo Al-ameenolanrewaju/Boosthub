@@ -9,7 +9,7 @@ Keep the existing Render service configuration:
 - Build command: `pip install -r requirements.txt`
 - Start command: `python run.py`
 - Instance count: `1`
-- Health endpoint: `/health`
+- Health endpoint: `/health` (the root `/` also checks database readiness for Render's default probe)
 - Region: Frankfurt
 
 The web service and bot use the same PostgreSQL `DATABASE_URL`. The bot also requires `TELEGRAM_BOT_TOKEN` and `ADMIN_TELEGRAM_IDS` (the latter is a comma-separated list of numeric Telegram user IDs).
@@ -19,6 +19,10 @@ The web service and bot use the same PostgreSQL `DATABASE_URL`. The bot also req
 Provider API credentials belong in Render Environment under the exact variable name configured on the provider record. Never put a secret in the endpoint URL, database record, GitHub repository or Telegram command.
 
 Provider records are created disabled. An administrator must enable a provider, assign it to a service, review an order and explicitly run `/admin_submit_provider ORDER_REF`. No order is sent automatically at checkout. The adapter expects an HTTPS generic JSON API with Bearer authentication and an `order_id` response; verify provider compatibility before use.
+
+## Telegram polling lock
+
+The combined service acquires a PostgreSQL session-level advisory lock before starting Telegram polling. During a rolling deployment, the new process waits up to 120 seconds for the previous process to release the lock. Keep exactly one Render instance. If the lock cannot be acquired before the timeout, the new process exits rather than starting a competing `getUpdates` loop.
 
 ## Safe deployment rules
 
