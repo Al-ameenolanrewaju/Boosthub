@@ -24,4 +24,4 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(WELCOME, parse_mode='Markdown', reply_markup=main_menu(admin_flag))
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.effective_message.reply_text('BoostHub commands:\n/start — register and open the menu\n/services — browse campaigns\n/order CODE QUANTITY URL — submit an order\n/orders — order history\n/wallet — wallet balance\n/profile — view your account\n/help — show this help')
+    await update.effective_message.reply_text('BoostHub commands:\n/start — register and open the menu\n/services — browse the service catalogue\n/service CODE — view service details\n/order CODE QUANTITY URL — submit an order\n/orders — order history\n/track ORDER_REF — track an order and view its timeline\n/wallet — wallet balance\n/wallet_history — recent wallet activity\n/profile — view your account\n/help — show this help')
