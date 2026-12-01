@@ -38,7 +38,9 @@ async def creator_apply_command(update: Update, context: ContextTypes.DEFAULT_TY
 async def creator_profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     profile = CreatorProfile.query.join(User).filter(User.telegram_id == update.effective_user.id).first()
     if profile is None:
-        await update.effective_message.reply_text("No creator profile yet. Apply with /creator_apply NAME | PLATFORMS | NICHE | COUNTRY | AUDIENCE_SIZE")
+        await update.effective_message.reply_text(
+            "No creator profile yet. Apply with /creator_apply NAME | PLATFORMS | NICHE | COUNTRY | AUDIENCE_SIZE"
+        )
         return
     await update.effective_message.reply_text(
         f"Creator profile: {profile.display_name}\nPlatforms: {profile.platforms}\n"
@@ -56,11 +58,14 @@ async def creator_tasks_command(update: Update, context: ContextTypes.DEFAULT_TY
         CampaignTask.created_at.desc()
     ).limit(20).all()
     if not tasks:
-        await update.effective_message.reply_text("No campaign tasks are currently available.")
+        await update.effective_message.reply_text("No campaign tasks are currently assigned to you.")
         return
-    lines = ["Campaign tasks:"]
+    lines = ["Your campaign tasks:"]
     for task in tasks:
-        lines.append(f"\n#{task.id} · {task.title}\nStatus: {task.status}\n{task.instructions[:220]}")
+        lines.append(
+            f"\n#{task.id} · {task.title}\nStatus: {task.status}\n"
+            f"Campaign URL: {task.order.target_url}\nInstructions: {task.instructions[:220]}"
+        )
     await update.effective_message.reply_text("\n".join(lines)[:4000])
 
 
@@ -74,7 +79,9 @@ async def creator_decline_command(update: Update, context: ContextTypes.DEFAULT_
 
 async def _creator_respond(update, context, accept):
     if len(context.args) != 1 or not context.args[0].isdigit():
-        await update.effective_message.reply_text("Usage: /creator_accept TASK_ID" if accept else "Usage: /creator_decline TASK_ID")
+        await update.effective_message.reply_text(
+            "Usage: /creator_accept TASK_ID" if accept else "Usage: /creator_decline TASK_ID"
+        )
         return
     try:
         task = creator_respond(int(context.args[0]), update.effective_user.id, accept)
@@ -82,7 +89,10 @@ async def _creator_respond(update, context, accept):
         await update.effective_message.reply_text(str(exc))
         return
     await update.effective_message.reply_text(
-        f"Task #{task.id} " + ("accepted. Use /creator_submit TASK_ID PROOF_URL | NOTES when complete." if accept else "declined and returned to the open pool.")
+        f"Task #{task.id} " + (
+            "accepted. Use /creator_submit TASK_ID PROOF_URL | NOTES when complete."
+            if accept else "declined and returned to the open pool."
+        )
     )
 
 
@@ -147,7 +157,9 @@ async def admin_campaign_create_command(update: Update, context: ContextTypes.DE
     except ValueError as exc:
         await update.effective_message.reply_text(str(exc))
         return
-    await update.effective_message.reply_text(f"Campaign task #{task.id} created for order {task.order.reference}.")
+    await update.effective_message.reply_text(
+        f"Campaign task #{task.id} created for order {task.order.reference}."
+    )
 
 
 async def admin_campaign_assign_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -166,9 +178,9 @@ async def admin_campaign_assign_command(update: Update, context: ContextTypes.DE
         await context.bot.send_message(
             chat_id=task.creator.user.telegram_id,
             text=(
-                f"New BoostHub campaign invitation\\nTask #{task.id}: {task.title}\\n"
-                f"Campaign URL: {task.order.target_url}\\n"
-                f"Instructions: {task.instructions[:2500]}\\n\\n"
+                f"New BoostHub campaign invitation\nTask #{task.id}: {task.title}\n"
+                f"Campaign URL: {task.order.target_url}\n"
+                f"Instructions: {task.instructions[:2500]}\n\n"
                 f"Accept with /creator_accept {task.id} or decline with /creator_decline {task.id}."
             ),
         )
@@ -191,7 +203,16 @@ async def admin_campaign_tasks_command(update: Update, context: ContextTypes.DEF
     lines = ["Campaign fulfilment queue:"]
     for task in tasks:
         creator = task.creator.display_name if task.creator else "Unassigned"
-        lines.append(f"\n#{task.id} · {task.title}\nOrder: {task.order.reference} · {task.status}\nCreator: {creator}")
+        lines.append(
+            f"\n#{task.id} · {task.title}\nOrder: {task.order.reference} · {task.status}\n"
+            f"Creator: {creator}\nCampaign URL: {task.order.target_url}"
+        )
+        if task.status == "pending_review":
+            submission = CampaignSubmission.query.filter_by(
+                task_id=task.id, status="pending_review"
+            ).order_by(CampaignSubmission.submitted_at.desc()).first()
+            if submission:
+                lines.append(f"PROOF: {submission.proof_url}\nNotes: {submission.notes or '—'}")
     await update.effective_message.reply_text("\n".join(lines)[:4000])
 
 

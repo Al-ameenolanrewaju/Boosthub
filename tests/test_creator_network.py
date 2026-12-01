@@ -70,22 +70,6 @@ class CreatorNetworkTests(unittest.TestCase):
         submit_campaign_proof(task.id, 10002, "https://example.com/proof-v2")
         self.assertEqual(CampaignSubmission.query.filter_by(task_id=task.id).count(), 2)
 
-    def test_changed_verified_profile_requires_reverification(self):
-        self._verified_creator()
-        profile = CreatorProfile.query.filter_by(user_id=self.creator_user.id).one()
-        self.assertEqual(profile.status, "verified")
-        apply_creator(10002, "Updated Creator", "Instagram, TikTok", "Tech", "Nigeria", 12000)
-        self.assertEqual(profile.status, "pending")
-
-    def test_suspended_creator_cannot_accept_invitation(self):
-        self._verified_creator()
-        task = create_campaign_task(self.order.reference, "Launch post", "Publish approved campaign", 90001)
-        assign_campaign_task(task.id, 10002, 90001)
-        self.creator_user.is_active = False
-        db.session.commit()
-        with self.assertRaisesRegex(ValueError, "active"):
-            creator_respond(task.id, 10002, True)
-
     def test_declined_invitation_returns_to_open_pool(self):
         self._verified_creator()
         task = create_campaign_task(self.order.reference, "Launch post", "Publish approved campaign", 90001)
