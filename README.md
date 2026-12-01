@@ -46,12 +46,12 @@ Allowed service types: `paid_ad_campaign`, `creator_placement`, `content_distrib
 
 - Paystack and customer wallet funding are intentionally not enabled yet.
 - Orders are queued for manual review. No provider is automatically charged and no external campaign is launched.
-- Provider API integration is a scaffold; a provider must be reviewed and explicitly configured before live fulfilment.
+- Provider integrations use a generic JSON adapter and remain disabled until an administrator configures a provider and its secret environment variable. Provider order submission is manual and requires an explicit administrator command.
 - Do not create services for fake engagement or activity that violates a platform's rules.
 - The application currently uses SQLAlchemy `create_all` at startup. Use reviewed migrations before changing existing production table structures.
 - Admin actions affecting customers, services, wallets and order status are written to the audit log.
 
-## Local setup
+## Provider fulfilment\n\nThe generic provider adapter expects an HTTPS endpoint that accepts a JSON request containing `action`, `service_code`, `order_reference`, `target_url` and `quantity`, authenticated with a Bearer token, and returns JSON containing `order_id`. It sends the order reference as an `Idempotency-Key`. Confirm that the selected provider supports this contract before enabling it. Provider secrets are configured in Render Environment and are never stored in PostgreSQL or shown in Telegram.\n\nAdministrator commands:\n- `/admin_providers` — list configured providers and whether the credential is present\n- `/admin_provider_add NAME HTTPS_URL API_KEY_ENV [TIMEOUT]` — create a disabled provider\n- `/admin_provider_toggle ID on|off` — enable or disable a provider\n- `/admin_service_provider CODE PROVIDER_ID` — assign a provider to a service\n- `/admin_submit_provider ORDER_REF` — manually submit a pending order\n\nNo provider is configured or activated by default. Do not enable a provider until its API contract and account are verified.\n\n## Local setup
 
 1. Create and activate a virtual environment.
 2. Install dependencies: `pip install -r requirements.txt`.
