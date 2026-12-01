@@ -14,6 +14,16 @@ Keep the existing Render service configuration:
 
 The web service and bot use the same PostgreSQL `DATABASE_URL`. The bot also requires `TELEGRAM_BOT_TOKEN` and `ADMIN_TELEGRAM_IDS` (the latter is a comma-separated list of numeric Telegram user IDs).
 
+## Database changes
+
+The creator network adds four new tables: `creator_profiles`, `campaign_tasks`, `campaign_submissions` and `campaign_task_events`. The current startup `db.create_all()` creates these missing tables without altering existing customer, order, wallet or provider tables. No existing production rows are migrated, deleted or rewritten.
+
+## Creator and campaign fulfilment
+
+Creators register through Telegram and require administrator verification before assignment. Campaign tasks are created from existing creator-placement or content-distribution orders. The administrator assigns a verified creator; the creator accepts or declines and submits a proof URL; an administrator reviews the proof. Task events and admin reviews are recorded.
+
+Creator payout processing, Paystack and automatic provider fulfilment remain disabled. Completing a creator task does not automatically mark the customer's order completed.
+
 ## Provider secrets and fulfilment
 
 Provider API credentials belong in Render Environment under the exact variable name configured on the provider record. Never put a secret in the endpoint URL, database record, GitHub repository or Telegram command.
