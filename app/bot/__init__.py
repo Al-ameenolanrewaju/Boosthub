@@ -1,3 +1,5 @@
+import asyncio
+
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler
 
 from .handlers.start import start, help_command
@@ -24,7 +26,9 @@ async def _start_provider_monitor(application):
     from app.services.dispatch import provider_monitor
     flask_app = application.bot_data.get("flask_app")
     if flask_app is not None:
-        application.bot_data["provider_monitor_task"] = application.create_task(
+        # post_init runs before Application.start(); use asyncio.create_task to avoid
+        # PTB's warning about tasks created before its managed task lifecycle begins.
+        application.bot_data["provider_monitor_task"] = asyncio.create_task(
             provider_monitor(application, flask_app),
             name="boosthub-provider-monitor",
         )
@@ -36,7 +40,7 @@ async def _stop_provider_monitor(application):
         task.cancel()
         try:
             await task
-        except BaseException:
+        except asyncio.CancelledError:
             pass
 
 
