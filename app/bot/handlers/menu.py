@@ -36,12 +36,12 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         else:
             rows = Order.query.filter_by(user_id=user.id).order_by(Order.created_at.desc()).limit(8).all()
             body = "No orders yet." if not rows else "\n".join(
-                [f"{o.reference} · {o.service.name} · {o.status}" for o in rows]
+                [f"{o.reference} · {o.service.name} · {o.status}\\nTrack: /track {o.reference}" for o in rows]
             )
     elif key == "wallet":
         body = "Send /start first to register." if not user else (
             f"Wallet balance: {format_naira(wallet_balance_kobo(user.id))}\n"
-            "Wallet funding is not enabled yet; no payment is collected in this beta."
+            "Wallet funding is not enabled yet; no payment is collected in this beta.\\nUse /wallet_history for recent activity."
         )
     else:
         body = MESSAGES.get(key, "Please choose an option.")
