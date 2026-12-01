@@ -1,10 +1,12 @@
+import json
 import unittest
 
 from app import create_app
 from app.extensions import db
-from app.models import User, Category, Service
+from app.models import User, Category, Service, AdminAuditLog
 from app.services.wallet import add_ledger_entry, wallet_balance_kobo
 from app.services.orders import create_customer_order, update_order_status
+
 
 class OrderEngineTests(unittest.TestCase):
     def setUp(self):
@@ -39,6 +41,20 @@ class OrderEngineTests(unittest.TestCase):
         update_order_status(order.reference, "cancelled", "Test cancellation", 778899)
         self.assertEqual(wallet_balance_kobo(self.user.id), 10000)
 
+    def test_admin_order_change_is_audited_with_refund_metadata(self):
+        add_ledger_entry(self.user.id, 10000, "test_credit", "test:credit:audit", "Test funding")
+        db.session.commit()
+        order = create_customer_order(778899, "TEST01", 1, "https://example.com/audit")
+        update_order_status(order.reference, "failed", "Provider could not accept campaign", 123456)
+        entry = AdminAuditLog.query.filter_by(action="order_status_changed").one()
+        details = json.loads(entry.details)
+        self.assertEqual(entry.admin_telegram_id, 123456)
+        self.assertEqual(details["order_reference"], order.reference)
+        self.assertEqual(details["previous_status"], "pending")
+        self.assertEqual(details["new_status"], "failed")
+        self.assertTrue(details["refund_issued"])
+        self.assertEqual(details["refund_kobo"], 1500)
+
     def test_insufficient_balance_does_not_create_order(self):
         with self.assertRaises(ValueError):
             create_customer_order(778899, "TEST01", 1, "https://example.com/campaign")
@@ -49,6 +65,7 @@ class OrderEngineTests(unittest.TestCase):
         db.session.commit()
         with self.assertRaises(ValueError):
             create_customer_order(778899, "TEST01", 1, "javascript:alert(1)")
+
 
 if __name__ == "__main__":
     unittest.main()
