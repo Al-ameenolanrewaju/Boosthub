@@ -33,6 +33,15 @@ class ProviderConfigurationTests(unittest.TestCase):
                 with self.assertRaises(ProviderConfigurationError):
                     validate_provider_endpoint(endpoint)
 
+    def test_rejects_query_strings_and_fragments(self):
+        for endpoint in (
+            "https://api.example.com/orders?token=secret",
+            "https://api.example.com/orders#access",
+        ):
+            with self.subTest(endpoint=endpoint):
+                with self.assertRaises(ProviderConfigurationError):
+                    validate_provider_endpoint(endpoint)
+
     def test_rejects_credentials_embedded_in_endpoint(self):
         with self.assertRaises(ProviderConfigurationError):
             validate_provider_endpoint("https://user:password@api.example.com/orders")
