@@ -9,7 +9,12 @@ from .handlers.admin import (
     admin_services_command, admin_add_service_command,
     admin_wallet_adjust_command, admin_order_status_command,
 )
-from .handlers.provider_admin import (\n    admin_providers_command, admin_provider_add_command,\n    admin_provider_toggle_command, admin_service_provider_command,\n    admin_submit_provider_command,\n)\nfrom .handlers.admin_ops import (
+from .handlers.provider_admin import (
+    admin_providers_command, admin_provider_add_command,
+    admin_provider_toggle_command, admin_service_provider_command,
+    admin_submit_provider_command,
+)
+from .handlers.admin_ops import (
     admin_orders_command, admin_order_details_command, admin_user_command,
     admin_user_status_command, admin_service_toggle_command,
     admin_stats_command, admin_audit_command,
@@ -40,6 +45,11 @@ def build_bot(token):
     application.add_handler(CommandHandler("admin_user_status", admin_user_status_command))
     application.add_handler(CommandHandler("admin_service_toggle", admin_service_toggle_command))
     application.add_handler(CommandHandler("admin_stats", admin_stats_command))
-    application.add_handler(CommandHandler("admin_audit", admin_audit_command))\n    application.add_handler(CommandHandler("admin_providers", admin_providers_command))\n    application.add_handler(CommandHandler("admin_provider_add", admin_provider_add_command))\n    application.add_handler(CommandHandler("admin_provider_toggle", admin_provider_toggle_command))\n    application.add_handler(CommandHandler("admin_service_provider", admin_service_provider_command))\n    application.add_handler(CommandHandler("admin_submit_provider", admin_submit_provider_command))
+    application.add_handler(CommandHandler("admin_audit", admin_audit_command))
+    application.add_handler(CommandHandler("admin_providers", admin_providers_command))
+    application.add_handler(CommandHandler("admin_provider_add", admin_provider_add_command))
+    application.add_handler(CommandHandler("admin_provider_toggle", admin_provider_toggle_command))
+    application.add_handler(CommandHandler("admin_service_provider", admin_service_provider_command))
+    application.add_handler(CommandHandler("admin_submit_provider", admin_submit_provider_command))
     application.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
     return application
