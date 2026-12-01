@@ -60,6 +60,15 @@ class OrderEngineTests(unittest.TestCase):
             create_customer_order(778899, "TEST01", 1, "https://example.com/campaign")
         self.assertEqual(wallet_balance_kobo(self.user.id), 0)
 
+    def test_suspended_customer_cannot_place_order(self):
+        self.user.is_active = False
+        add_ledger_entry(self.user.id, 10000, "test_credit", "test:credit:suspended", "Test funding")
+        db.session.commit()
+        with self.assertRaisesRegex(ValueError, "inactive"):
+            create_customer_order(778899, "TEST01", 1, "https://example.com/campaign")
+        self.assertEqual(wallet_balance_kobo(self.user.id), 10000)
+        self.assertEqual(self.user.orders.count() if hasattr(self.user, "orders") else 0, 0)
+
     def test_rejects_non_http_target(self):
         add_ledger_entry(self.user.id, 10000, "test_credit", "test:credit:2", "Test funding")
         db.session.commit()
