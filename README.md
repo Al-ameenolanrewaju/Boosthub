@@ -8,23 +8,25 @@ BoostHub is a Telegram-first social media marketing and campaign management plat
 - Admin access controlled by the `ADMIN_TELEGRAM_IDS` environment variable
 - Categorized, admin-managed service catalogue
 - Order creation with destination URL and quantity validation
-- Integer-kobo append-only wallet ledger
-- Atomic wallet debit and order creation
-- Order status history and administrator-managed manual fulfilment
-- Refund ledger entries for eligible cancelled, failed or refunded orders
-- Admin customer inspection and account suspension controls
-- Admin service publishing controls
-- Admin platform statistics and audit history
+- Integer-kobo append-only wallet ledger and wallet history
+- Customer order tracking and event timeline
+- Administrator-managed manual fulfilment and refunds
+- Admin customer inspection, account suspension, service publishing, platform statistics and audit history
+- Provider registry with disabled-by-default generic JSON adapters
+- Explicit, administrator-triggered provider order submission
 - PostgreSQL health/readiness endpoint
 
 ## Telegram commands
 
 Customer:
 - `/start`, `/help`, `/profile`
-- `/services` — browse active services
+- `/services` — browse active services by category
+- `/service CODE` — view service details, price and quantity limits
 - `/order CODE QUANTITY URL` — submit a campaign order
 - `/orders` — view recent orders
+- `/track ORDER_REF` — view order status and event timeline
 - `/wallet` — view wallet balance
+- `/wallet_history` — view recent wallet activity
 
 Administrator (Telegram ID must be in `ADMIN_TELEGRAM_IDS`):
 - `/admin` — show administrator commands
@@ -40,16 +42,29 @@ Administrator (Telegram ID must be in `ADMIN_TELEGRAM_IDS`):
 - `/admin_wallet_adjust TELEGRAM_ID AMOUNT_KOBO REASON` — make a test wallet adjustment
 - `/admin_audit [1-20]` — view recent administrator actions
 
+Provider administration:
+- `/admin_providers` — list providers and credential readiness
+- `/admin_provider_add NAME HTTPS_URL API_KEY_ENV [TIMEOUT]` — create a disabled provider
+- `/admin_provider_toggle ID on|off` — enable or disable a provider
+- `/admin_service_provider CODE PROVIDER_ID` — assign a provider to a service
+- `/admin_submit_provider ORDER_REF` — manually submit one pending order
+
 Allowed service types: `paid_ad_campaign`, `creator_placement`, `content_distribution`, `marketing_consultation`, `account_audit`, `content_production`. Amounts are stored as integer kobo (100 kobo = ₦1).
+
+## Provider API contract
+
+The generic adapter expects an HTTPS endpoint that accepts a JSON request containing `action`, `service_code`, `order_reference`, `target_url` and `quantity`, authenticated with a Bearer token, and returns JSON containing `order_id`. It sends the order reference as an `Idempotency-Key`. Confirm that the selected provider supports this contract before enabling it.
+
+Provider credentials are read from Render Environment and are never stored in PostgreSQL or shown in Telegram. Provider records are created disabled. An administrator must enable a provider, assign it to a service, review an order and explicitly run `/admin_submit_provider ORDER_REF`. No order is sent automatically at checkout. No provider is configured or activated by default.
 
 ## Beta limitations and safeguards
 
 - Paystack and customer wallet funding are intentionally not enabled yet.
-- Orders are queued for manual review. No provider is automatically charged and no external campaign is launched.
-- Provider API integration is a scaffold; a provider must be reviewed and explicitly configured before live fulfilment.
+- Orders remain under manual review. No provider is automatically charged.
+- Provider submission is a manual external action; verify the provider account, API contract and campaign authorization before use.
 - Do not create services for fake engagement or activity that violates a platform's rules.
 - The application currently uses SQLAlchemy `create_all` at startup. Use reviewed migrations before changing existing production table structures.
-- Admin actions affecting customers, services, wallets and order status are written to the audit log.
+- Admin actions affecting customers, services, wallets, providers and order status are written to the audit log.
 
 ## Local setup
 
@@ -62,4 +77,4 @@ Never run multiple polling instances with the same Telegram token. Never commit 
 
 ## Render: single-service deployment
 
-BoostHub runs as **one Render web service** with the Flask health endpoint and Telegram polling in the same process. Keep the existing build command `pip install -r requirements.txt` and start command `python run.py`. Configure `TELEGRAM_BOT_TOKEN`, `DATABASE_URL` and `ADMIN_TELEGRAM_IDS` in Render Environment. Use the existing managed PostgreSQL database. Do not create a separate Background Worker.
+BoostHub runs as **one Render web service** with the Flask health endpoint and Telegram polling in the same process. Keep the existing build command `pip install -r requirements.txt` and start command `python run.py`. Configure `TELEGRAM_BOT_TOKEN`, `DATABASE_URL`, `ADMIN_TELEGRAM_IDS` and any provider credential environment variables in Render Environment. Use the existing managed PostgreSQL database. Do not create a separate Background Worker.
