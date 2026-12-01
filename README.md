@@ -1,50 +1,65 @@
 # BoostHub
 
-BoostHub is a Telegram-first social media marketing and campaign management bot. It supports legitimate campaigns such as paid advertising, creator placements, content distribution, production and marketing services. It does not offer fake followers, likes, views or deceptive engagement.
+BoostHub is a Telegram-first social media marketing and campaign management platform. It supports legitimate paid advertising, creator placements, content distribution, content production, account audits and marketing services. It does not offer fake followers, likes, views or deceptive engagement.
 
-## Phase 1
-- Telegram registration, profile and admin allowlist
-- Flask health endpoint and PostgreSQL foundation
+## Current capabilities
 
-## Phase 2 core engine
-- Categorized service catalogue with admin-managed service definitions
-- Orders with unique references, quantity and destination validation
-- Immutable wallet ledger using integer kobo values
-- Atomic wallet debit and order creation in one database transaction
-- Order status history and admin status updates
-- Admin test-wallet adjustments
-- Provider model and generic JSON adapter contract; external fulfilment is not activated until a provider endpoint, credential and API contract are explicitly configured
+- Telegram customer registration and profiles
+- Admin access controlled by the `ADMIN_TELEGRAM_IDS` environment variable
+- Categorized, admin-managed service catalogue
+- Order creation with destination URL and quantity validation
+- Integer-kobo append-only wallet ledger
+- Atomic wallet debit and order creation
+- Order status history and administrator-managed manual fulfilment
+- Refund ledger entries for eligible cancelled, failed or refunded orders
+- Admin customer inspection and account suspension controls
+- Admin service publishing controls
+- Admin platform statistics and audit history
+- PostgreSQL health/readiness endpoint
 
 ## Telegram commands
+
 Customer:
-- /start, /help, /profile
-- /services — browse active catalogue
-- /order CODE QUANTITY URL — submit a campaign order
-- /orders — view recent orders
-- /wallet — view ledger balance
+- `/start`, `/help`, `/profile`
+- `/services` — browse active services
+- `/order CODE QUANTITY URL` — submit a campaign order
+- `/orders` — view recent orders
+- `/wallet` — view wallet balance
 
-Administrator (Telegram ID must be in ADMIN_TELEGRAM_IDS):
-- /admin_services
-- /admin_service_add CODE | NAME | CATEGORY | TYPE | UNIT | MIN | MAX | PRICE_KOBO | DESCRIPTION
-- /admin_wallet_adjust TELEGRAM_ID AMOUNT_KOBO REASON
-- /admin_order_status ORDER_REF STATUS [NOTE]
+Administrator (Telegram ID must be in `ADMIN_TELEGRAM_IDS`):
+- `/admin` — show administrator commands
+- `/admin_stats` — platform overview
+- `/admin_orders [status]` — list recent orders
+- `/admin_order_details ORDER_REF` — inspect order and status history
+- `/admin_order_status ORDER_REF STATUS [NOTE]` — update an order
+- `/admin_services` — list all services
+- `/admin_service_add CODE | NAME | CATEGORY | TYPE | UNIT | MIN | MAX | PRICE_KOBO | DESCRIPTION`
+- `/admin_service_toggle CODE on|off` — publish or disable a service
+- `/admin_user TELEGRAM_ID` — inspect a customer
+- `/admin_user_status TELEGRAM_ID active|suspend` — control customer access
+- `/admin_wallet_adjust TELEGRAM_ID AMOUNT_KOBO REASON` — make a test wallet adjustment
+- `/admin_audit [1-20]` — view recent administrator actions
 
-Allowed service TYPE values: paid_ad_campaign, creator_placement, content_distribution, marketing_consultation, account_audit, content_production. Amounts are stored as integer kobo (100 kobo = ₦1). Never create a service for fake engagement or activity that violates a platform's rules.
+Allowed service types: `paid_ad_campaign`, `creator_placement`, `content_distribution`, `marketing_consultation`, `account_audit`, `content_production`. Amounts are stored as integer kobo (100 kobo = ₦1).
 
-## Important beta limitations
-- Wallet funding and Paystack are not enabled. The wallet can only be adjusted by an allowlisted administrator for controlled testing.
-- Orders are queued for manual review; no provider is automatically charged and no external campaign is launched.
-- Refunds are credited to the ledger when an administrator marks an eligible order cancelled, failed or refunded.
-- Provider API adapter is a contract scaffold only; each provider must be reviewed and explicitly configured before live calls.
-- New tables are created at startup with SQLAlchemy create_all. Use Flask-Migrate/Alembic before any future column alterations or production schema evolution.
+## Beta limitations and safeguards
+
+- Paystack and customer wallet funding are intentionally not enabled yet.
+- Orders are queued for manual review. No provider is automatically charged and no external campaign is launched.
+- Provider API integration is a scaffold; a provider must be reviewed and explicitly configured before live fulfilment.
+- Do not create services for fake engagement or activity that violates a platform's rules.
+- The application currently uses SQLAlchemy `create_all` at startup. Use reviewed migrations before changing existing production table structures.
+- Admin actions affecting customers, services, wallets and order status are written to the audit log.
 
 ## Local setup
+
 1. Create and activate a virtual environment.
-2. Install dependencies: pip install -r requirements.txt
-3. Copy .env.example to .env and set TELEGRAM_BOT_TOKEN, DATABASE_URL and ADMIN_TELEGRAM_IDS.
-4. Run python run.py.
+2. Install dependencies: `pip install -r requirements.txt`.
+3. Copy `.env.example` to `.env` and set `TELEGRAM_BOT_TOKEN`, `DATABASE_URL` and `ADMIN_TELEGRAM_IDS`.
+4. Run `python run.py`.
 
-Do not run multiple polling instances with the same Telegram token. Never commit secrets or .env files.
+Never run multiple polling instances with the same Telegram token. Never commit secrets or `.env` files.
 
-## Render
-The service start command is python run.py and the build command is pip install -r requirements.txt. Configure TELEGRAM_BOT_TOKEN, DATABASE_URL and ADMIN_TELEGRAM_IDS in Render Environment. Use managed PostgreSQL for persistent data.
+## Render: single-service deployment
+
+BoostHub runs as **one Render web service** with the Flask health endpoint and Telegram polling in the same process. Keep the existing build command `pip install -r requirements.txt` and start command `python run.py`. Configure `TELEGRAM_BOT_TOKEN`, `DATABASE_URL` and `ADMIN_TELEGRAM_IDS` in Render Environment. Use the existing managed PostgreSQL database. Do not create a separate Background Worker.

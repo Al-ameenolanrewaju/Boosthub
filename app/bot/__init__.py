@@ -1,4 +1,5 @@
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler
+
 from .handlers.start import start, help_command
 from .handlers.menu import menu_callback
 from .handlers.profile import profile, admin
@@ -7,6 +8,12 @@ from .handlers.admin import (
     admin_services_command, admin_add_service_command,
     admin_wallet_adjust_command, admin_order_status_command,
 )
+from .handlers.admin_ops import (
+    admin_orders_command, admin_order_details_command, admin_user_command,
+    admin_user_status_command, admin_service_toggle_command,
+    admin_stats_command, admin_audit_command,
+)
+
 
 def build_bot(token):
     application = Application.builder().token(token).build()
@@ -23,5 +30,12 @@ def build_bot(token):
     application.add_handler(CommandHandler("admin_service_add", admin_add_service_command))
     application.add_handler(CommandHandler("admin_wallet_adjust", admin_wallet_adjust_command))
     application.add_handler(CommandHandler("admin_order_status", admin_order_status_command))
+    application.add_handler(CommandHandler("admin_orders", admin_orders_command))
+    application.add_handler(CommandHandler("admin_order_details", admin_order_details_command))
+    application.add_handler(CommandHandler("admin_user", admin_user_command))
+    application.add_handler(CommandHandler("admin_user_status", admin_user_status_command))
+    application.add_handler(CommandHandler("admin_service_toggle", admin_service_toggle_command))
+    application.add_handler(CommandHandler("admin_stats", admin_stats_command))
+    application.add_handler(CommandHandler("admin_audit", admin_audit_command))
     application.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
     return application
